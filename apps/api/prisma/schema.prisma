@@ -1,0 +1,162 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  GUEST
+  HOST
+  ADMIN
+}
+
+enum RoomStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+}
+
+enum QuoteRequestStatus {
+  NEW
+  CONTACTED
+  CLOSED
+}
+
+model User {
+  id            String         @id @default(cuid())
+  email         String         @unique
+  passwordHash  String
+  fullName      String?
+  role          UserRole       @default(GUEST)
+  sessions      AuthSession[]
+  bookings      Booking[]
+  quoteRequests QuoteRequest[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+model AuthSession {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hashedToken String   @db.Text
+  userAgent   String?  @db.VarChar(255)
+  ipAddress   String?  @db.VarChar(64)
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Room {
+  id               String        @id @default(cuid())
+  slug             String        @unique
+  name             String
+  building         String?       @db.VarChar(120)
+  shortDescription String        @db.VarChar(280)
+  description      String        @db.Text
+  basePrice        Int
+  currency         String        @default("VND") @db.VarChar(3)
+  maxGuests        Int
+  bedrooms         Int
+  bathrooms        Int
+  areaSquareMeters Int?
+  status           RoomStatus    @default(DRAFT)
+  images           RoomImage[]
+  roomAmenities    RoomAmenity[]
+  bookings         Booking[]
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@index([status])
+}
+
+model RoomImage {
+  id        String   @id @default(cuid())
+  roomId    String
+  room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  url       String
+  alt       String?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([roomId, sortOrder])
+}
+
+model Amenity {
+  id            String        @id @default(cuid())
+  slug          String        @unique
+  name          String
+  roomAmenities RoomAmenity[]
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+}
+
+model RoomAmenity {
+  roomId    String
+  amenityId String
+  sortOrder Int     @default(0)
+  room      Room    @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  amenity   Amenity @relation(fields: [amenityId], references: [id], onDelete: Cascade)
+
+  @@id([roomId, amenityId])
+  @@index([amenityId])
+  @@index([roomId, sortOrder])
+}
+
+model Booking {
+  id          String        @id @default(cuid())
+  roomId       String
+  room         Room          @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  guestUserId  String?
+  guestUser    User?         @relation(fields: [guestUserId], references: [id], onDelete: SetNull)
+  guestName    String
+  guestEmail   String
+  guestPhone   String?
+  checkIn      DateTime
+  checkOut     DateTime
+  guests       Int
+  totalAmount  Int
+  status       BookingStatus @default(PENDING)
+  notes        String?       @db.Text
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([roomId, checkIn, checkOut])
+  @@index([guestEmail])
+  @@index([guestUserId])
+}
+
+model QuoteRequest {
+  id           String             @id @default(cuid())
+  guestUserId  String
+  guestUser    User               @relation(fields: [guestUserId], references: [id], onDelete: Cascade)
+  guestName    String
+  guestEmail   String
+  guestPhone   String             @db.VarChar(32)
+  location     String             @db.VarChar(180)
+  checkIn      DateTime
+  checkOut     DateTime
+  guests       Int
+  status       QuoteRequestStatus @default(NEW)
+  notes        String?            @db.Text
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@index([guestUserId])
+  @@index([guestEmail])
+  @@index([status, createdAt])
+}
